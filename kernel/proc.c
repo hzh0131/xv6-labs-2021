@@ -288,10 +288,12 @@ fork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->trace_mask=p->trace_mask;
+
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
-
+  
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
 
@@ -646,7 +648,7 @@ procdump(void)
   for(p = proc; p < &proc[NPROC]; p++){
     if(p->state == UNUSED)
       continue;
-    if(p->state >= 0 && p->state < NELEM(states) && states[p->state])
+    if(p->state >= 0 && p->state < NELEM(states) && states[p->state])  //NELEM 计算数组的元素个数
       state = states[p->state];
     else
       state = "???";
@@ -654,3 +656,38 @@ procdump(void)
     printf("\n");
   }
 }
+
+
+uint64
+proc_count(void)
+{
+  // static char states[] = {
+  // [UNUSED]    0,
+  // [SLEEPING]  1,
+  // [RUNNABLE]  2,
+  // [RUNNING]   3,
+  // [ZOMBIE]    4,
+  // };
+  
+  struct proc *p;
+  uint64 cnt_state=0;
+
+  for(p=proc;p<&proc[NPROC];p++)  // proc 是一个数组，里面存放着 NPROC 个进程结构体。
+  {
+    acquire(&p->lock);
+    if(p->state==UNUSED)
+    {
+      release(&p->lock);
+      continue;
+    }
+    else
+    {
+      cnt_state+=1;
+      release(&p->lock);
+    }
+      
+  }
+  
+  return  cnt_state;
+}
+

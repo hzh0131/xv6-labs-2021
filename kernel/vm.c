@@ -86,12 +86,14 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
   for(int level = 2; level > 0; level--) {
     pte_t *pte = &pagetable[PX(level, va)];
     if(*pte & PTE_V) {
-      pagetable = (pagetable_t)PTE2PA(*pte);
+      pagetable = (pagetable_t)PTE2PA(*pte);  //xv6 的内核采用了直接映射（Direct Mapping）。
+                                              //在 xv6 中，内核将 RAM 的物理地址直接映射到相同数值的内核虚拟地址。
     } else {
       if(!alloc || (pagetable = (pde_t*)kalloc()) == 0)
         return 0;
       memset(pagetable, 0, PGSIZE);
-      *pte = PA2PTE(pagetable) | PTE_V;
+      *pte = PA2PTE(pagetable) | PTE_V;  //建立连接：将新分配页表的物理地址，利用 PA2PTE 宏转换为物理页号（PPN），
+                                         //a填入上一级的 PTE 中，并加上 PTE_V 标志位，表示“这一级页表现在有效了”。
     }
   }
   return &pagetable[PX(0, va)];
@@ -143,7 +145,13 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   if(size == 0)
     panic("mappages: size");
   
-  a = PGROUNDDOWN(va);
+  a = PGROUNDDOWN(va);              /*pa 是物理地址。PA2PTE(pa) 是一个宏，它将 64 位的物理地址右移 12 位，提取出 44 位的物理页号（PPN）。
+
+                                    perm 是权限位（比如 PTE_R 读、PTE_W 写、PTE_X 执行、PTE_U 用户态可访问）。
+
+                                    PTE_V 是有效位（Valid）。如果不加这一位，MMU 会认为这个页表项是空的，一旦访问就会报错。
+
+                                    组合起来：物理页号 | 权限 | 有效位 构成了一个完整的 64 位 PTE 结构（正好对应图 3.2 里的 RISC-V PTE 格式）。*/
   last = PGROUNDDOWN(va + size - 1);
   for(;;){
     if((pte = walk(pagetable, a, 1)) == 0)
@@ -153,7 +161,10 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
     *pte = PA2PTE(pa) | perm | PTE_V;
     if(a == last)
       break;
-    a += PGSIZE;
+    a += PGSIZE;              //a += PGSIZE：a 是当前正在处理的虚拟地址。把 a 加上 4KB，相当于在地址轴上向高地址移动了一页，准备处理下一个虚拟页。
+
+                              //pa += PGSIZE：pa 是当前正在处理的物理地址。同样加上 4KB，意味着下一个虚拟页要对应的物理页也是紧接着的下一个物理页。
+                              //这样就能保证虚拟地址和物理地址按顺序、对齐地一对一映射。
     pa += PGSIZE;
   }
   return 0;
@@ -264,7 +275,7 @@ uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz)
 // Recursively free page-table pages.
 // All leaf mappings must already have been removed.
 void
-freewalk(pagetable_t pagetable)
+freewalk(pagetable_t pagetable) //释放所有页表
 {
   // there are 2^9 = 512 PTEs in a page table.
   for(int i = 0; i < 512; i++){
@@ -431,4 +442,38 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
   } else {
     return -1;
   }
+}
+
+
+void vmprint(pagetable_t pagetable)
+{
+  static int cnt=0;
+  
+  if(cnt==0)
+  {
+    printf("page table %p\n", pagetable);
+  }
+  for(int i = 0; i < 512; i++){  //每一次递归调用都会遍历当前级页表的512个页表项
+    pte_t pte = pagetable[i];
+    
+    if(!(pte & PTE_V))
+      continue;
+    
+    for(int j=cnt;j>0;j--)
+    {
+      printf(".. ");
+    }
+
+    printf("..%d: pte %p pa %p\n",i,pte,PTE2PA(pte));
+    
+    if(pte&& (pte & (PTE_R|PTE_W|PTE_X)) == 0){  //只有 V=1（代表页表有效），R/W/X=0（代表页表是非叶子页表） 时才进，
+      // this PTE points to a lower-level page table.
+      cnt++;
+      uint64 child = PTE2PA(pte);
+      vmprint((pagetable_t)child);
+      cnt--;
+    } 
+  }
+  
+  return ;
 }

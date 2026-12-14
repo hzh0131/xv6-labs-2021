@@ -81,6 +81,57 @@ int
 sys_pgaccess(void)
 {
   // lab pgtbl: your code here.
+  int MAXSIZE=32;
+  int amount;
+  uint64 start_va;
+  uint64 return_a;
+
+  if(argaddr(0,&start_va)<0 || argint(1,&amount)<0 || argaddr(2,&return_a)<0)
+  {
+    return -1;
+  }
+  
+  if(amount > MAXSIZE || amount < 0)
+  {
+    return -1;
+  }
+  
+  //是否需要加锁，取决于资源是否存在并发访问，以及并发访问是否会破坏正确性，而不是仅仅取决于该资源是否位于内核空间。
+  //在本次 Lab 中，由于 xv6 的进程模型和页表隔离机制，你不需要为 sys_pgaccess() 额外引入锁。
+  uint32 sign_mask=0;
+  uint64 va=start_va;
+  
+  struct proc* p= myproc();
+  pagetable_t pagetable=p->pagetable;
+  
+  for(int i=0;i<amount;i++)
+  {
+    pte_t* pte = walk(pagetable,va,0);
+    if(pte!=0 && (*pte & PTE_V))
+    {
+      if(*pte & PTE_A)
+      {
+        sign_mask =sign_mask | (1U<<i);
+        *pte = *pte & (~PTE_A);
+      }
+
+      else
+      {
+        sign_mask =sign_mask & (~PTE_A);
+      }
+
+      va=va+PGSIZE;
+    }  
+
+    else{
+      return -1;
+    }
+  }
+  
+  if(copyout(pagetable,return_a,(char*)&(sign_mask),sizeof(sign_mask))<0)
+  {
+    return -1;
+  }
   return 0;
 }
 #endif

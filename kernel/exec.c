@@ -116,6 +116,9 @@ exec(char *path, char **argv)
   p->trapframe->sp = sp; // initial stack pointer
   proc_freepagetable(oldpagetable, oldsz);
 
+  if(p->pid == 1)
+    vmprint(p->pagetable); //当第一个进程执行完 exec() 后，打印它的页表内容。
+  
   return argc; // this ends up in a0, the first argument to main(argc, argv)
 
  bad:

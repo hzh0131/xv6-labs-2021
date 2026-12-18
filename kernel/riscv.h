@@ -332,6 +332,15 @@ sfence_vma()
 }
 
 
+// read the frame pointer from s0.(等价于拿 rbp )
+static inline uint64 r_fp() {
+    uint64 x;
+    asm volatile("mv %0, s0" : "=r" (x) );
+    return x;
+}
+
+
+
 #define PGSIZE 4096 // bytes per page
 #define PGSHIFT 12  // bits of offset within a page
 

@@ -105,4 +105,12 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // these are used to record data of the alarm process 
+  int tickgap;
+  int tickcount;
+  int is_alarming;
+  uint64 funcaddr;
+  struct trapframe alarm_trapframe;
+
 };

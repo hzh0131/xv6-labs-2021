@@ -78,8 +78,26 @@ usertrap(void)
 
   // give up the CPU if this is a timer interrupt.
   if(which_dev == 2)
-    yield();
+  {  
+    
+    if(p->tickgap>0 && p->is_alarming==0)
+    {
+      p->tickcount++;
+      if(p->tickcount>=p->tickgap)
+      {
+        p->is_alarming=1;
+        p->alarm_trapframe=*(p->trapframe);
+        p->trapframe->epc=p->funcaddr;
+        p->tickcount-=p->tickgap;
+        
+      }
+    }
 
+    yield();  //发生 trap 时让当前进程让出 CPU
+
+  }
+
+ 
   usertrapret();
 }
 
